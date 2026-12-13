@@ -277,6 +277,60 @@ class MbString extends \ArrayObject implements \Stringable
         return $this;
     }
 
+    /**
+     * Enclose multiple non-overlapping ranges in one reconstruction.
+     *
+     * @param string[] $closures
+     * @param array[]  $ranges   [start, length] character ranges
+     */
+    public function str_enclose_many_i(array $closures, array $ranges): self
+    {
+        if (empty($ranges)) {
+            return $this;
+        }
+
+        $convertedClosures = array_map($this->inputConv(...), $closures);
+        if (\count($convertedClosures) < 2) {
+            $convertedClosures[0] = $convertedClosures[1] = reset($convertedClosures);
+        }
+
+        $sortedRanges = $ranges;
+        usort($sortedRanges, static fn (array $a, array $b): int => $a[0] <=> $b[0]);
+
+        $length = $this->strlen();
+        $end = 0;
+        foreach ($sortedRanges as [$start, $rangeLength]) {
+            if ($start < 0 || $rangeLength < 0 || $start < $end || $start + $rangeLength > $length) {
+                foreach (array_reverse($ranges) as [$fallbackStart, $fallbackLength]) {
+                    $this->str_enclose_i($closures, $fallbackStart, $fallbackLength);
+                }
+
+                return $this;
+            }
+
+            $end = $start + $rangeLength;
+        }
+
+        $chunks = [];
+        $offset = 0;
+        foreach ($sortedRanges as [$start, $rangeLength]) {
+            $byteOffset = $offset << 2;
+            $byteStart = $start << 2;
+            $byteLength = $rangeLength << 2;
+
+            $chunks[] = substr($this->str, $byteOffset, $byteStart - $byteOffset);
+            $chunks[] = $convertedClosures[0];
+            $chunks[] = substr($this->str, $byteStart, $byteLength);
+            $chunks[] = $convertedClosures[1];
+            $offset = $start + $rangeLength;
+        }
+        $chunks[] = substr($this->str, $offset << 2);
+
+        $this->str = implode('', $chunks);
+
+        return $this;
+    }
+
     public function str_replace_i(string $search, string $replace): self
     {
         $search = $this->inputConv($search);
@@ -340,6 +394,7 @@ class MbString extends \ArrayObject implements \Stringable
     {
         // just use any string to get the endian header, here we use "A"
         $tmp = self::convEncoding('A', 'UTF-8', 'UTF-32');
+
         // some distributions like "php alpine" docker image won't generate the header
         return $tmp && \strlen($tmp) > 4 ? substr($tmp, 0, 4) : '';
     }

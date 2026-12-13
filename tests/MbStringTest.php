@@ -31,6 +31,7 @@ final class MbStringTest extends TestCase
      * @covers \Jfcherng\Utility\MbString::setAt
      * @covers \Jfcherng\Utility\MbString::startsWith
      * @covers \Jfcherng\Utility\MbString::str_enclose_i
+     * @covers \Jfcherng\Utility\MbString::str_enclose_many_i
      * @covers \Jfcherng\Utility\MbString::str_insert_i
      * @covers \Jfcherng\Utility\MbString::strlen
      * @covers \Jfcherng\Utility\MbString::strpos
@@ -92,6 +93,10 @@ final class MbStringTest extends TestCase
         $mb->set('明年是2018');
         $mb->str_enclose_i(['「', '」'], 3, 4);
         static::assertSame('明年是「2018」', $mb->get());
+
+        $mb->set('0123456789');
+        $mb->str_enclose_many_i(['[', ']'], [[2, 2], [6, 1], [8, 3]]);
+        static::assertSame('01[23]45[6]7[89]', $mb->get());
 
         $mb->set("本月是五月\n！");
         static::assertSame(['本', '月', '是', '五', '月', "\n", '！'], $mb->toArray());
