@@ -289,15 +289,35 @@ class MbString extends \ArrayObject implements \Stringable
             return $this;
         }
 
-        $convertedClosures = array_map($this->inputConv(...), $closures);
+        $convertedClosures = $this->convertClosures($closures);
         if (\count($convertedClosures) < 2) {
             $convertedClosures[0] = $convertedClosures[1] = reset($convertedClosures);
+        }
+
+        $length = $this->strlen();
+
+        // the overwhelmingly common case: a single valid range
+        if (\count($ranges) === 1) {
+            [$start, $rangeLength] = reset($ranges);
+
+            if ($start >= 0 && $rangeLength >= 0 && $start + $rangeLength <= $length) {
+                $byteStart = $start << 2;
+                $byteLength = $rangeLength << 2;
+                $this->str = substr($this->str, 0, $byteStart)
+                    . $convertedClosures[0]
+                    . substr($this->str, $byteStart, $byteLength)
+                    . $convertedClosures[1]
+                    . substr($this->str, $byteStart + $byteLength);
+
+                return $this;
+            }
+
+            return $this->str_enclose_i($closures, $start, $rangeLength);
         }
 
         $sortedRanges = $ranges;
         usort($sortedRanges, static fn (array $a, array $b): int => $a[0] <=> $b[0]);
 
-        $length = $this->strlen();
         $end = 0;
         foreach ($sortedRanges as [$start, $rangeLength]) {
             if ($start < 0 || $rangeLength < 0 || $start < $end || $start + $rangeLength > $length) {
@@ -451,5 +471,28 @@ class MbString extends \ArrayObject implements \Stringable
         }
 
         return substr(static::convEncoding($str, $this->encoding, 'UTF-32'), \strlen(static::$utf32Header));
+    }
+
+    /**
+     * Convert the enclosure closures into UTF-32, caching the latest conversion.
+     *
+     * Renderers reuse the same closures for every line, so converting them once
+     * spares an encoding conversion on every string.
+     *
+     * @param string[] $closures the closures
+     *
+     * @return string[] the converted closures
+     */
+    protected function convertClosures(array $closures): array
+    {
+        static $cachedKey = null, $cachedClosures = null;
+
+        $key = $this->encoding . "\0" . \count($closures) . "\0" . implode("\0", $closures);
+        if ($key !== $cachedKey) {
+            $cachedKey = $key;
+            $cachedClosures = array_map($this->inputConv(...), $closures);
+        }
+
+        return $cachedClosures;
     }
 }
